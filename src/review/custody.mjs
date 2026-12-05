@@ -1,5 +1,6 @@
 import { personBy, role, roomBy, roomRole } from '../identity/roster.mjs';
-import { certificateBy, currentState } from '../work/certificates.mjs';
+import { certificateBy, currentState, versionHash } from '../work/certificates.mjs';
+import { declarationBy } from '../work/declarations.mjs';
 import { code, expect, fields, integer, sha } from '../trust/values.mjs';
 import { checkSignature } from '../trust/signatures.mjs';
 import { declarationProof } from './status.mjs';
@@ -42,10 +43,13 @@ export function certificateChain(db, ctx, raw) {
   expect(packet.body.site === site && packet.body.id === cert.id && packet.body.room === proof.room &&
     packet.body.material === proof.material && packet.body.material === sha(raw.material) &&
     cert.reviewed_by === proof.reviewer && proof.decision === 'accept' && packet.body.alias === cert.pseudonym &&
-    packet.body.audience === cert.audience && packet.body.issued === cert.issued && packet.body.expires === cert.expires,
+    packet.body.audience === cert.audience && packet.body.issued === cert.issued && packet.body.expires === cert.expires &&
+    packet.body.exhibit === cert.exhibit && packet.body.version === versionHash(declarationBy(db, cert.declaration), cert.exhibit) &&
+    (cert.audience !== 'showcase' || cert.consent !== null),
   'chain_material', '发行件与原身份声明和审核决定不一致');
   return { certificate: cert.id, issued: cert.issued, status: currentState(db, cert, ctx.at), withdrawnAt: cert.revoked,
     expires: cert.expires, signedMaterial: proof.material, scope: cert.audience, proof,
+    exhibit: cert.exhibit, consent: cert.consent, version: packet.body.version, hasConsent: cert.consent !== null,
     occasions: db.get('SELECT COUNT(*) AS count FROM verifications WHERE certificate=?', cert.id).count,
     arrivals: db.get('SELECT COUNT(*) AS count FROM exhibit_arrivals WHERE certificate=?', cert.id).count };
 }

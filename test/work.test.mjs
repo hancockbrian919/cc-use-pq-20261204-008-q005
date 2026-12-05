@@ -47,8 +47,12 @@ test('publication separates classroom and showcase audiences and never includes 
   assert.throws(() => f.view('verify', { certificate: second, audience: 'classroom' }, 18, 'west-checker'), { code: 'room_scope' });
   const tampered = { ...cert, body: { ...cert.body, material: second.body.material } };
   assert.throws(() => f.view('verify', { certificate: tampered, audience: 'showcase' }, 18, 'checker'), { code: 'signature' });
-  assert.equal(f.view('verify', { certificate: cert, audience: 'showcase' }, 18, 'checker').material, statement.material);
-  assert.throws(() => f.packet(statement, 19, 'classroom'), { code: 'request_used' });
+  const venueView = f.view('verify', { certificate: cert, audience: 'showcase' }, 18, 'checker');
+  assert.equal('material' in venueView, false);
+  assert.equal(venueView.work.length, 64);
+  assert.notEqual(venueView.work, statement.material);
+  assert.equal(f.view('verify', { certificate: cert, audience: 'showcase' }, 18).material, statement.material);
+  f.packet(statement, 19, 'classroom');
   assert.throws(() => f.put('another-issuance', 'reviewer', 19, { kind: 'issue', declaration: statement.id,
     audience: 'classroom', ends: at(200) }), { code: 'issuance_revision' });
 });
@@ -63,11 +67,12 @@ test('accepted updates supersede receipts without removing their actual historic
   const next = f.item('second', who, session, 17, { counter: 2, previous: statement.id });
   assert.equal(f.view('verify', { certificate: cert, audience: 'showcase' }, 17).current, true);
   f.decide(next, 18);
+  f.agree(who, [next], ['fair'], 18, { request: 'agree-next' });
   const beforeIssue = f.view('verify', { certificate: cert, audience: 'showcase' }, 18, 'checker');
   assert.equal(beforeIssue.status, 'superseded');
   assert.equal(beforeIssue.authentic, true);
   assert.throws(() => f.put('another-slot', 'checker', 19, { ...receive, slot: 'later' }), { code: 'certificate_inactive' });
-  const packet = f.packet(next, 19);
+  const packet = f.packet(next, 19, 'showcase', 'reviewer', { exhibit: 'fair' });
   assert.equal(packet.body.alias, cert.body.alias);
   const history = f.view('receipts', { certificate: cert.body.id }, 20, 'checker');
   assert.equal(history.items[0].id, 'first-receipt');
@@ -79,21 +84,25 @@ test('accepted updates supersede receipts without removing their actual historic
 
 test('exhibit admission uses the authenticated alias and records completed arrivals after withdrawal', (t) => {
   const f = setup(t);
-  const { who, session, cert } = f.full();
+  const { who, session, statement } = f.full();
   const student = f.item('other', who, session, 16, { topic: 'notes', counter: 2 });
   f.decide(student, 17);
-  const second = f.packet(student, 18);
   const event = { kind: 'exhibit', room: 'east', label: '主题练习展示', starts: at(22), ends: at(150),
     capacity: 2, desks: ['desk-b', 'desk-a'] };
   assert.throws(() => f.put('too-far', 'reviewer', 19, { ...event, ends: at(1900) }), { code: 'exhibit_window' });
   f.put('exhibit', 'reviewer', 19, event);
-  const signIn = { kind: 'exhibit-checkin', exhibit: 'exhibit', desk: 'desk-a', certificate: cert };
+  const signIn = { kind: 'exhibit-checkin', exhibit: 'exhibit', desk: 'desk-a', certificate: f.packet(statement, 21, 'showcase', 'reviewer', { exhibit: 'fair' }) };
   assert.throws(() => f.put('unapproved', 'checker', 22, signIn), { code: 'exhibit_closed' });
   f.put('approved', 'admin', 20, { kind: 'approve-exhibit', exhibit: 'exhibit', note: '已独立核准' });
-  assert.throws(() => f.put('wrong', 'checker', 22, { ...signIn, desk: 'desk-c' }), { code: 'exhibit_desk' });
-  assert.equal(f.put('registered', 'checker', 22, signIn).seatsLeft, 1);
-  assert.throws(() => f.put('duplicate', 'checker', 23, { ...signIn, certificate: second, desk: 'desk-b' }), { code: 'exhibit_duplicate' });
-  f.put('withdrawn', 'reviewer', 24, { kind: 'revoke', certificate: cert.body.id, note: '补查签发材料' });
+  f.agree(who, [statement], ['exhibit'], 20, { request: 'agree-first' });
+  const first = f.packet(statement, 20, 'showcase', 'reviewer', { exhibit: 'exhibit' });
+  f.agree(who, [student], ['exhibit'], 20, { request: 'agree-second', until: 1200 });
+  const second = f.packet(student, 21, 'showcase', 'reviewer', { exhibit: 'exhibit' });
+  const signInNow = { kind: 'exhibit-checkin', exhibit: 'exhibit', desk: 'desk-a', certificate: first };
+  assert.throws(() => f.put('wrong', 'checker', 22, { ...signInNow, desk: 'desk-c' }), { code: 'exhibit_desk' });
+  assert.equal(f.put('registered', 'checker', 22, signInNow).seatsLeft, 1);
+  assert.throws(() => f.put('duplicate', 'checker', 23, { ...signInNow, certificate: second, desk: 'desk-b' }), { code: 'exhibit_duplicate' });
+  f.put('withdrawn', 'reviewer', 24, { kind: 'revoke', certificate: first.body.id, note: '补查签发材料' });
   const ledger = f.view('exhibit', { exhibit: 'exhibit' }, 24, 'checker');
   assert.equal(ledger.attended, 1);
   assert.equal(ledger.items[0].current, false);
@@ -103,10 +112,11 @@ test('exhibit admission uses the authenticated alias and records completed arriv
 
 test('room closure ends pending access without discarding an already accepted record', (t) => {
   const f = setup(t);
-  const { who, session, cert, statement } = f.full();
+  const { who, session, cert, statement, consent } = f.full();
   const closed = f.put('room-closed', 'admin', 16, { kind: 'close-room', room: 'east', reason: '场地已经结束' });
   assert.deepEqual(closed.sessions, [session.session]);
   assert.throws(() => f.item('next', who, session, 16, { counter: 2, topic: 'new' }), { code: 'session_active' });
+  assert.equal(f.view('consent', { consent: consent }, 16, who.id).status, 'agreed');
   assert.equal(f.view('verify', { certificate: cert, audience: 'showcase' }, 16).current, true);
   const historical = f.view('declaration-proof', { declaration: statement.id }, 17);
   assert.equal(historical.session, session.session);
@@ -124,12 +134,14 @@ test('real exhibit capacity remains consumed when a previously seen certificate 
   const y = f.item('piece-b', b, second, 16);
   f.decide(x, 17);
   f.decide(y, 18);
-  const xc = f.packet(x, 19);
-  const yc = f.packet(y, 20);
-  assert.notEqual(xc.body.alias, yc.body.alias);
   f.put('one-seat', 'reviewer', 21, { kind: 'exhibit', room: 'east', label: '合成小型展场',
     starts: at(23), ends: at(50), capacity: 1, desks: ['desk-a'] });
   f.put('approved', 'admin', 22, { kind: 'approve-exhibit', exhibit: 'one-seat', note: '已核场地承诺' });
+  f.agree(a, [x], ['one-seat'], 22);
+  f.agree(b, [y], ['one-seat'], 22);
+  const xc = f.packet(x, 22, 'showcase', 'reviewer', { exhibit: 'one-seat' });
+  const yc = f.packet(y, 23, 'showcase', 'reviewer', { exhibit: 'one-seat' });
+  assert.notEqual(xc.body.alias, yc.body.alias);
   const check = { kind: 'exhibit-checkin', exhibit: 'one-seat', desk: 'desk-a', certificate: xc };
   f.put('attended', 'checker', 23, check);
   f.put('pause', 'guardian', 24, { kind: 'suspend', person: a.id, reason: '审核现场身份资料' });

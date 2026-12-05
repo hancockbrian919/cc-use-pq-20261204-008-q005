@@ -23,12 +23,25 @@ function discrepancy(db) {
     ['declaration-scope', 'SELECT d.id AS id FROM declarations d JOIN sessions s ON s.id=d.session ' +
       'WHERE d.person<>s.person OR d.room<>s.room OR d.counter>s.counter OR d.submitted<s.opened OR d.submitted>=s.expires'],
     ['certificate-review', "SELECT c.id AS id FROM certificates c JOIN declarations d ON d.id=c.declaration " +
-      "WHERE d.reviewer<>c.reviewed_by OR d.decision IS NOT 'accept' OR c.issued<d.decided OR c.expires<=c.issued"],
+      "WHERE d.reviewer<>c.reviewed_by OR d.decision IS NOT 'accept' OR c.issued<d.decided OR c.expires<=c.issued " +
+      "OR (c.audience='showcase' AND (c.exhibit IS NULL OR c.consent IS NULL)) " +
+      "OR (c.audience='classroom' AND (c.exhibit IS NOT NULL OR c.consent IS NOT NULL))"],
     ['arrival-scope', 'SELECT a.id AS id FROM exhibit_arrivals a JOIN exhibits e ON a.exhibit=e.id ' +
       'JOIN certificates c ON a.certificate=c.id JOIN declarations d ON c.declaration=d.id ' +
-      "WHERE d.room<>e.room OR c.audience<>'showcase' OR a.alias<>c.pseudonym OR a.checked<c.issued " +
-      'OR a.checked>=c.expires OR a.checked<e.starts OR a.checked>=e.ends ' +
-      'OR (e.closed IS NOT NULL AND a.checked>e.closed)'],
+      'LEFT JOIN display_consent_exhibits h ON h.consent=a.consent AND h.exhibit=a.exhibit ' +
+      "WHERE d.room<>e.room OR c.audience<>'showcase' OR c.exhibit<>e.id OR c.consent<>a.consent " +
+      'OR a.alias<>c.pseudonym OR a.checked<c.issued OR a.checked>=c.expires OR a.checked<e.starts ' +
+      'OR a.checked>=e.ends OR (e.closed IS NOT NULL AND a.checked>e.closed) ' +
+      'OR h.consent IS NULL OR (h.withdrawn IS NOT NULL AND a.checked>=h.withdrawn)'],
+    ['showcase-consent', "SELECT c.id AS id FROM certificates c JOIN declarations d ON d.id=c.declaration " +
+      "JOIN display_consents s ON s.id=c.consent " +
+      "JOIN display_consent_exhibits h ON h.consent=s.id AND h.exhibit=c.exhibit " +
+      "JOIN display_consent_contents k ON k.consent=s.id AND k.declaration=c.declaration AND k.material=d.material " +
+      "WHERE c.audience='showcase' AND (s.person<>d.person OR c.issued<s.issued OR c.issued>=s.ends)"],
+    ['consent-version', 'SELECT k.consent AS id FROM display_consent_contents k JOIN declarations d ON d.id=k.declaration ' +
+      'WHERE k.material<>d.material OR k.revision<>d.revision OR d.decision IS NOT \'accept\''],
+    ['consent-withdrawal', 'SELECT h.consent AS id FROM display_consent_exhibits h ' +
+      'WHERE h.withdrawn IS NOT NULL AND (h.reason IS NULL OR h.withdrawal_body IS NULL OR h.withdrawal_signature IS NULL)'],
     ['exhibit-capacity', 'SELECT e.id AS id FROM exhibits e WHERE (SELECT COUNT(*) FROM exhibit_arrivals a ' +
       'WHERE a.exhibit=e.id)>e.capacity'],
     ['seat-repair', 'SELECT h.id AS id FROM seat_repairs h WHERE h.decision IS NOT NULL ' +

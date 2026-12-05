@@ -4,7 +4,8 @@ import { roomBy, roomRole } from '../identity/roster.mjs';
 import { currentState } from '../work/certificates.mjs';
 
 const purposes = ['classroom', 'showcase'];
-const dispositions = ['current', 'withdrawn', 'expired', 'identity-changed', 'membership-ended', 'superseded'];
+const dispositions = ['current', 'withdrawn', 'expired', 'identity-changed', 'membership-ended', 'superseded',
+  'consent-required', 'consent-withdrawn', 'consent-expired'];
 const maxEditionLifetime = 10 * 60000;
 const maxItems = 500;
 
@@ -75,9 +76,12 @@ export function offlineStatus(publicKey, presented, editionRaw, scope, at) {
   'edition_stale', '状态册未生效、已经过期或早于独立保存的检查点');
   fields(presented, ['body', 'signature']);
   const passport = presented.body;
-  fields(passport, ['schema', 'site', 'id', 'room', 'audience', 'alias', 'material', 'assistance', 'revision', 'issued', 'expires']);
+  fields(passport, ['schema', 'site', 'id', 'room', 'audience', 'alias', 'material', 'assistance', 'revision',
+    'issued', 'expires', 'exhibit', 'version']);
   expect(passport.schema === 1 && passport.site === edition.site && passport.room === edition.room &&
     passport.audience === edition.audience, 'edition_certificate_scope', '凭证与状态册场合不同');
+  expect(passport.audience === 'showcase' ? code(passport.exhibit) === passport.exhibit : passport.exhibit === null,
+    'edition_certificate_scope', '凭证的展评场次不符');
   checkSignature(publicKey, 'certificate', passport, presented.signature);
   const match = edition.entries.find((entry) => entry.id === code(passport.id));
   expect(match && match.document === hash(presented), 'edition_missing', '状态册中没有该份发行件');

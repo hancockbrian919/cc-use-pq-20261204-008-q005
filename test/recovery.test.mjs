@@ -87,10 +87,14 @@ test('membership withdrawal closes only its room while other scope remains eligi
   const f = setup(t);
   const who = f.identity();
   f.put('also-west', 'registry', 7, { kind: 'admit', person: who.id, room: 'west' });
+  f.put('fair', 'reviewer', 7, { kind: 'exhibit', room: 'east', label: '离场后的成绩展示',
+    starts: at(20), ends: at(160), capacity: 2, desks: ['desk-a'] });
+  f.put('fair-ready', 'admin', 8, { kind: 'approve-exhibit', exhibit: 'fair', note: '场次条件已核' });
   const opened = f.open(who, 'east-a');
   const east = f.item('piece', who, opened, 13);
   f.decide(east, 14);
-  const cert = f.packet(east, 15);
+  f.agree(who, [east], ['fair'], 14);
+  const cert = f.packet(east, 15, 'showcase', 'reviewer', { exhibit: 'fair' });
   const result = f.put('remove-east', 'registry', 16, { kind: 'remove-member', person: who.id, room: 'east', note: '离开课堂' });
   assert.equal(result.sessions, 1);
   assert.equal(f.view('verify', { certificate: cert, audience: 'showcase' }, 16).status, 'membership-ended');

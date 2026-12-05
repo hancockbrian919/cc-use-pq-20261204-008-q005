@@ -60,9 +60,25 @@ CREATE TABLE IF NOT EXISTS declarations (
   reviewer TEXT REFERENCES staff, decision TEXT, decided INTEGER, note TEXT,
   UNIQUE(person,room,topic,revision)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS display_consents (
+  id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES people,
+  body TEXT NOT NULL, signature TEXT NOT NULL, issued INTEGER NOT NULL,
+  ends INTEGER NOT NULL, note TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS display_consent_contents (
+  consent TEXT NOT NULL REFERENCES display_consents, declaration TEXT NOT NULL REFERENCES declarations,
+  material TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(consent,declaration)
+) STRICT;
+CREATE TABLE IF NOT EXISTS display_consent_exhibits (
+  consent TEXT NOT NULL REFERENCES display_consents, exhibit TEXT NOT NULL REFERENCES exhibits,
+  withdrawn INTEGER, reason TEXT, withdrawal_body TEXT, withdrawal_signature TEXT,
+  PRIMARY KEY(consent,exhibit)
+) STRICT;
 CREATE TABLE IF NOT EXISTS certificates (
-  id TEXT PRIMARY KEY, declaration TEXT NOT NULL UNIQUE REFERENCES declarations,
-  audience TEXT NOT NULL, pseudonym TEXT NOT NULL, issued INTEGER NOT NULL,
+  id TEXT PRIMARY KEY, declaration TEXT NOT NULL REFERENCES declarations,
+  audience TEXT NOT NULL, exhibit TEXT REFERENCES exhibits,
+  consent TEXT REFERENCES display_consents,
+  pseudonym TEXT NOT NULL, issued INTEGER NOT NULL,
   expires INTEGER NOT NULL, body TEXT NOT NULL, signature TEXT NOT NULL,
   reviewed_by TEXT NOT NULL REFERENCES staff, revoked INTEGER, reason TEXT
 ) STRICT;
@@ -80,9 +96,15 @@ CREATE TABLE IF NOT EXISTS exhibits (
 CREATE TABLE IF NOT EXISTS exhibit_desks (
   exhibit TEXT NOT NULL REFERENCES exhibits, desk TEXT NOT NULL, PRIMARY KEY(exhibit,desk)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS exhibit_staff (
+  exhibit TEXT NOT NULL REFERENCES exhibits, staff TEXT NOT NULL REFERENCES staff,
+  PRIMARY KEY(exhibit,staff)
+) STRICT;
 CREATE TABLE IF NOT EXISTS exhibit_arrivals (
   id TEXT PRIMARY KEY, exhibit TEXT NOT NULL REFERENCES exhibits, desk TEXT NOT NULL,
   certificate TEXT NOT NULL REFERENCES certificates, alias TEXT NOT NULL,
+  consent TEXT NOT NULL REFERENCES display_consents,
+  evidence TEXT NOT NULL,
   verifier TEXT NOT NULL REFERENCES staff, checked INTEGER NOT NULL,
   UNIQUE(exhibit,alias), FOREIGN KEY(exhibit,desk) REFERENCES exhibit_desks(exhibit,desk)
 ) STRICT;

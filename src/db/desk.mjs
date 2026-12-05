@@ -11,6 +11,7 @@ import { declarationProof, lookupMaterial, receiptView, personView, roomView, st
 import { audit, origin, timeline, traceBody } from '../review/audit.mjs';
 import { canonical, code, expect, fields, hash, random, text, utc } from '../trust/values.mjs';
 import { proposeExhibit, openExhibit, closeExhibit, exhibitCheckin, exhibitView } from '../work/exhibits.mjs';
+import { consentView, recordConsent, withdrawConsent } from '../work/consents.mjs';
 import { editionView, issueEdition } from '../review/status-edition.mjs';
 import { identityImpact, reviewInbox, reviewRevision } from '../review/operations.mjs';
 import { certificateChain, inspectRecovery, seatHistory } from '../review/custody.mjs';
@@ -27,11 +28,12 @@ const actions = new Map([
   ['receipt', receiptCertificate], ['revoke', revokeCertificate],
   ['exhibit', proposeExhibit], ['approve-exhibit', openExhibit], ['close-exhibit', closeExhibit],
   ['exhibit-checkin', exhibitCheckin], ['status-edition', issueEdition],
+  ['display-consent', recordConsent], ['withdraw-consent', withdrawConsent],
 ]);
 const views = new Map([
   ['seat-checks', seatRepairView], ['seat-history', seatHistory], ['certificate-chain', certificateChain], ['recovery-case', inspectRecovery],
   ['room', roomView], ['person', personView], ['declaration-proof', declarationProof], ['verify', verifyView],
-  ['exhibit', exhibitView], ['edition', editionView], ['review-inbox', reviewInbox],
+  ['exhibit', exhibitView], ['consent', consentView], ['edition', editionView], ['review-inbox', reviewInbox],
   ['impact', identityImpact], ['revisions', reviewRevision], ['receipts', receiptView], ['my-declarations', studentView], ['material-index', lookupMaterial], ['audit', audit], ['timeline', timeline],
 ]);
 
